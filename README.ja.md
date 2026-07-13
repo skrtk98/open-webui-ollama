@@ -46,24 +46,16 @@ open-webui-ollama/
 ## Compose ファイル
 
 `compose.yml` は CPU 対応の共通構成です。NVIDIA GPU を使う場合は `compose.gpu.yml` を override として重ねます。Doclingは初回起動時にカスタムイメージをビルドし、日本語用Tesseractデータを追加します。
+
+`.env` の `COMPOSE_FILE` で構成を一度選択します。CPUは`compose.yml`、NVIDIA GPUは`compose.yml:compose.gpu.yml`を設定します。`COMPOSE_PROFILES`に`ngrok`や`monitoring`をカンマ区切りで設定すると、以後のコマンドでprofile指定が不要になります。
 イメージは再現性のため、検証時点の digest に固定しています。更新時は digest を意図的に更新してください。
 
 ```bash
-# CPU 構成（ngrok なし）
+# .envで選択した構成を起動
 docker compose up -d --build
-
-# GPU 構成（ngrok なし）
-docker compose -f compose.yml -f compose.gpu.yml up -d --build
-
-# GPU 構成 + ngrok
-docker compose --profile ngrok -f compose.yml -f compose.gpu.yml up -d --build
-
-# GPU 構成 + ngrok + Uptime Kuma
-docker compose --profile ngrok --profile monitoring \
-  -f compose.yml -f compose.gpu.yml up -d --build
 ```
 
-GPU 構成では NVIDIA Container Toolkit が必要です。ngrok と Uptime Kuma は profile のため、必要な profile を指定した場合だけ起動します。LiteLLM とバックアップサービスは通常構成で起動します。
+GPU 構成では NVIDIA Container Toolkit が必要です。ngrok と Uptime Kuma はprofileで任意に有効化できます。LiteLLM とバックアップサービスは通常構成で起動します。
 
 GPU 構成では、Docling もCPU専用イメージからCUDA 12.8イメージへ切り替わり、GPUを使用します。
 
@@ -179,7 +171,7 @@ docker compose up -d
 
 ```bash
 mkdir -p backups
-sudo docker compose --profile ngrok -f compose.yml -f compose.gpu.yml down
+sudo docker compose down
 sudo docker run --rm \
   -v open-webui-ollama_open-webui:/data:ro \
   -v "$PWD/backups:/backup" \
@@ -191,8 +183,7 @@ DB 種別をまたぐ移行は、Open WebUI の公式手順に従ってオフラ
 移行完了後の起動:
 
 ```bash
-sudo docker compose --profile ngrok \
-  -f compose.yml -f compose.gpu.yml up -d
+sudo docker compose up -d
 sudo docker compose logs -f open-webui
 ```
 
@@ -237,7 +228,7 @@ LiteLLM は標準の OpenAI 互換ゲートウェイです。Open WebUI は `htt
 Uptime Kuma は `monitoring` profile で起動し、ホストの `127.0.0.1:3001` だけに公開します。
 
 ```bash
-sudo docker compose --profile monitoring up -d
+sudo docker compose up -d
 ```
 
 初期設定後、同じ Docker ネットワーク内の監視対象として以下を登録できます。
@@ -281,7 +272,7 @@ sudo docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
 ## 起動
 
 ```bash
-sudo docker compose --profile ngrok -f compose.yml -f compose.gpu.yml up -d
+sudo docker compose up -d --build
 ```
 
 状態確認:
@@ -301,20 +292,20 @@ ngrok-1            running
 ログ確認:
 
 ```bash
-sudo docker compose --profile ngrok -f compose.yml -f compose.gpu.yml logs -f open-webui
-sudo docker compose --profile ngrok -f compose.yml -f compose.gpu.yml logs -f ngrok
+sudo docker compose logs -f open-webui
+sudo docker compose logs -f ngrok
 ```
 
 ## 停止
 
 ```bash
-sudo docker compose --profile ngrok -f compose.yml -f compose.gpu.yml down
+sudo docker compose down
 ```
 
 Open WebUI のデータも削除する場合のみ:
 
 ```bash
-sudo docker compose --profile ngrok -f compose.yml -f compose.gpu.yml down -v
+sudo docker compose down -v
 ```
 
 通常運用では `-v` を付けない。
@@ -324,8 +315,8 @@ sudo docker compose --profile ngrok -f compose.yml -f compose.gpu.yml down -v
 イメージ更新:
 
 ```bash
-sudo docker compose --profile ngrok -f compose.yml -f compose.gpu.yml pull
-sudo docker compose --profile ngrok -f compose.yml -f compose.gpu.yml up -d
+sudo docker compose pull
+sudo docker compose up -d --build
 ```
 
 不要イメージの削除:
@@ -344,7 +335,7 @@ ngrok と Open WebUI は同じ Docker network にいる必要がある。
 sudo docker inspect "$(sudo docker compose ps -q open-webui)" \
   --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}'
 
-sudo docker inspect "$(sudo docker compose --profile ngrok ps -q ngrok)" \
+sudo docker inspect "$(sudo docker compose ps -q ngrok)" \
   --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}'
 ```
 
@@ -472,7 +463,7 @@ sudo docker run --rm \
 ngrok の実際の起動コマンドを確認:
 
 ```bash
-sudo docker inspect "$(sudo docker compose --profile ngrok ps -q ngrok)" \
+sudo docker inspect "$(sudo docker compose ps -q ngrok)" \
   --format '{{json .Config.Cmd}}'
 ```
 

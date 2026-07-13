@@ -54,9 +54,11 @@ Set PostgreSQL credentials, `DATABASE_URL`, `WEBUI_SECRET_KEY`, and `SEARXNG_SEC
 
 `WEBUI_SECRET_KEY` must remain stable across container recreation. PostgreSQL passwords containing URL-reserved characters must be URL-encoded in `DATABASE_URL`.
 
+Set `COMPOSE_FILE=compose.yml` in `.env` for CPU mode. For NVIDIA GPU mode, use `COMPOSE_FILE=compose.yml:compose.gpu.yml`. Set `COMPOSE_PROFILES=ngrok,monitoring` to enable the optional services. After that, the same commands work for start, stop, and update.
+
 ## Start
 
-CPU-only stack:
+Start the configured stack:
 
 ```bash
 docker compose up -d --build
@@ -64,30 +66,13 @@ docker compose up -d --build
 
 The first start builds a small local Docling image that adds the Japanese Tesseract language data. Use `docker compose build docling` after changing `docker/docling/Dockerfile`.
 
-GPU stack:
-
-```bash
-docker compose -f compose.yml -f compose.gpu.yml up -d --build
-```
-
 The GPU override also switches Docling from its CPU-only image to the CUDA 12.8 image and grants it GPU access.
 
 Docling OCR is configured to use Tesseract with Japanese (`jpn`) and English (`eng`) language data. Tesseract itself runs on the CPU; GPU acceleration still applies to Docling's other supported pipeline models.
 
 Without ngrok, open [http://127.0.0.1:3000](http://127.0.0.1:3000) in a browser. Open WebUI is bound to localhost only; change the host binding in `compose.yml` if access from another machine is required.
 
-GPU stack with LiteLLM, ngrok, and Uptime Kuma:
-
-```bash
-docker compose \
-  --profile ngrok \
-  --profile monitoring \
-  -f compose.yml \
-  -f compose.gpu.yml \
-  up -d --build
-```
-
-The `ngrok` and `monitoring` services are profile-gated. LiteLLM and the backup service run in the normal stack.
+The `ngrok` and `monitoring` services are profile-gated. LiteLLM and the backup service run in the normal stack. Configure the active profiles through `COMPOSE_PROFILES` in `.env` instead of adding profile flags to every command.
 
 ## Persistent data
 
@@ -125,7 +110,7 @@ The backup volume is on the same host. Copy it regularly to a separate disk or S
 Start Uptime Kuma locally with:
 
 ```bash
-docker compose --profile monitoring up -d
+docker compose up -d
 ```
 
 Open `http://127.0.0.1:3001` and add monitors for `http://open-webui:8080/health`, `http://ollama:11434/api/tags`, `http://searxng:8080/search?q=healthcheck&format=json`, and `http://docling:5001/health`.
@@ -137,13 +122,9 @@ Open WebUI uses SearXNG through `http://searxng:8080/search?q=<query>&format=jso
 ## Stop and update
 
 ```bash
-docker compose --profile ngrok --profile monitoring \
-  -f compose.yml -f compose.gpu.yml down
-
-docker compose --profile ngrok --profile monitoring \
-  -f compose.yml -f compose.gpu.yml pull
-docker compose --profile ngrok --profile monitoring \
-  -f compose.yml -f compose.gpu.yml up -d --build
+docker compose down
+docker compose pull
+docker compose up -d --build
 ```
 
 Images are pinned by release tag and digest. Update them deliberately and test the stack before upgrading production data.
