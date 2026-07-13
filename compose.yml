@@ -1,0 +1,297 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16@sha256:1d533553fefe4f12e5d80c7b80622ba0c382abb5758856f52983d8789179f0fb
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-open_webui}
+      POSTGRES_USER: ${POSTGRES_USER:-open_webui}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./config/postgres/init:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+    networks:
+      - webui-net
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  ollama:
+    image: ollama/ollama:0.31.0@sha256:02e36fe162a0b008d452f8a5ce034ac2f8e47e2e1f3a40bca1159ce9fc593da3
+    restart: unless-stopped
+
+    # モデルを名前付きボリュームに保存する
+    volumes:
+      - ollama:/root/.ollama
+
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+    networks:
+      - webui-net
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.10.1@sha256:080a25a7cfc995ad64013a3827a54e681d4a4d70e5a5f79c1209206aefe13265
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:3000:8080"
+
+    volumes:
+      - open-webui:/app/backend/data
+
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      VECTOR_DB: pgvector
+      PGVECTOR_DB_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:?Set WEBUI_SECRET_KEY in .env}
+      OPENAI_API_BASE_URL: http://litellm:4000/v1
+      OPENAI_API_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+
+      # SearXNG
+      ENABLE_WEB_SEARCH: "true"
+      WEB_SEARCH_ENGINE: searxng
+      SEARXNG_QUERY_URL: "http://searxng:8080/search?q=<query>&format=json"
+      SEARXNG_LANGUAGE: all
+      WEB_SEARCH_RESULT_COUNT: "5"
+
+      # Docling
+      CONTENT_EXTRACTION_ENGINE: docling
+      DOCLING_SERVER_URL: http://docling:5001
+      DOCLING_PARAMS: >-
+        {"do_ocr":true,"force_ocr":false,"ocr_engine":"tesseract","ocr_lang":["jpn","eng"],"pdf_backend":"dlparse_v4","table_mode":"accurate","pipeline":"standard"}
+
+      # ログ
+      GLOBAL_LOG_LEVEL: INFO
+      LOG_FORMAT: json
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      litellm:
+        condition: service_started
+      ollama:
+        condition: service_healthy
+      searxng:
+        condition: service_started
+      docling:
+        condition: service_started
+
+    networks:
+      - webui-net
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  litellm:
+    image: docker.litellm.ai/berriai/litellm:main-latest@sha256:2fdd90b14e3d9244ce297f418b983d8cfd90ba6e72a10a8ddb30f7cf64852390
+    restart: unless-stopped
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+
+    volumes:
+      - ./config/litellm/config.yaml:/app/config.yaml:ro
+
+    command:
+      - --config
+      - /app/config.yaml
+      - --port
+      - "4000"
+
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+    networks:
+      - webui-net
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  searxng:
+    image: docker.io/searxng/searxng@sha256:11ffedd387dc9cf99e881250c67861470384e55194a86f76df76aa0034a28a1a
+    restart: unless-stopped
+
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET}
+
+    volumes:
+      - ./config/searxng/settings.yml:/etc/searxng/settings.yml:ro
+
+    networks:
+      - webui-net
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  docling:
+    build:
+      context: ./docker/docling
+      args:
+        BASE_IMAGE: quay.io/docling-project/docling-serve-cpu@sha256:3de656d7bffac439039c25388e3403379c564dbb10a541633b666ab874601fc9
+    image: open-webui-ollama/docling-serve-tesseract:cpu
+    restart: unless-stopped
+
+    environment:
+      DOCLING_SERVE_ENABLE_UI: "false"
+      DOCLING_SERVE_ENABLE_REMOTE_SERVICES: "false"
+      DOCLING_SERVE_MAX_SYNC_WAIT: "600"
+      DOCLING_SERVE_ENG_LOC_NUM_WORKERS: "2"
+
+      # 複数Uvicorn workerはタスク管理不整合を起こすため1固定
+      UVICORN_WORKERS: "1"
+
+      OMP_NUM_THREADS: ${DOCLING_OMP_NUM_THREADS:-2}
+      MKL_NUM_THREADS: ${DOCLING_MKL_NUM_THREADS:-2}
+
+    volumes:
+      - docling-data:/app/data
+
+    networks:
+      - webui-net
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  ngrok:
+    image: ngrok/ngrok:3.39.9-debian@sha256:43eb3adb271455da87ac8c91c19186ebf1e5795bd2916edf5bb723a6dc6a67b8
+    restart: unless-stopped
+    profiles:
+      - ngrok
+
+    depends_on:
+      - open-webui
+
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+
+    volumes:
+      - ./ngrok-policy.yml:/etc/ngrok/ngrok-policy.yml:ro
+
+    command:
+      - http
+      - --url=${NGROK_DOMAIN:?Set NGROK_DOMAIN in .env}
+      - --traffic-policy-file=/etc/ngrok/ngrok-policy.yml
+      - http://open-webui:8080
+
+    networks:
+      - webui-net
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backup:
+    image: pgvector/pgvector:pg16@sha256:1d533553fefe4f12e5d80c7b80622ba0c382abb5758856f52983d8789179f0fb
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-open_webui}
+      POSTGRES_USER: ${POSTGRES_USER:-open_webui}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+
+    volumes:
+      - open-webui:/appdata/open-webui:ro
+      - docling-data:/appdata/docling:ro
+      - backup-data:/backup
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    networks:
+      - webui-net
+
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        while true; do
+          timestamp=$$(date -u +%Y%m%dT%H%M%SZ)
+          pg_dump -h postgres -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -Fc \
+            > "/backup/postgres-$${timestamp}.dump"
+          tar -czf "/backup/open-webui-data-$${timestamp}.tar.gz" \
+            -C /appdata .
+          find /backup -type f -mtime +"$${BACKUP_RETENTION_DAYS}" -delete
+          sleep "$${BACKUP_INTERVAL_SECONDS}"
+        done
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:2@sha256:91e963bfda569ba115206e843febb446f473ab525add4e08b2b9e3beffa16985
+    restart: unless-stopped
+    profiles:
+      - monitoring
+
+    ports:
+      - "127.0.0.1:3001:3001"
+
+    volumes:
+      - uptime-kuma:/app/data
+
+    networks:
+      - webui-net
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  ollama:
+  open-webui:
+  docling-data:
+  postgres-data:
+  backup-data:
+  uptime-kuma:
+
+networks:
+  webui-net:
+    driver: bridge

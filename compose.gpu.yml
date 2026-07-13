@@ -1,0 +1,18 @@
+services:
+  ollama:
+    gpus: all
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.10.1-cuda@sha256:e0f1d9780b5cb20a61ee8771286a89f61a385f7d1ba2200570e25cd5a1f7aef7
+    gpus: all
+
+  docling:
+    # CUDA 12.8 image; the CPU image remains the default in compose.yml.
+    build:
+      args:
+        BASE_IMAGE: quay.io/docling-project/docling-serve-cu128:main@sha256:07f6952e21ac27353dc7cb62250259a8de054158ee7beccc98958f09f0eb075f
+    image: open-webui-ollama/docling-serve-tesseract:cuda
+    gpus: all
+
+    environment:
+      DOCLING_DEVICE: cuda
