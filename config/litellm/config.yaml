@@ -14,5 +14,10 @@ model_list:
       model: anthropic/claude-sonnet-4-5-20250929
       api_key: os.environ/ANTHROPIC_API_KEY
 
+  - model_name: gemini-default
+    litellm_params:
+      model: gemini/gemini-3.5-flash
+      api_key: os.environ/GEMINI_API_KEY
+
 litellm_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

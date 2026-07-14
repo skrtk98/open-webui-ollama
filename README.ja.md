@@ -73,6 +73,8 @@ Open WebUI のメインデータベースには PostgreSQL を使用します。
 NGROK_AUTHTOKEN=your-ngrok-authtoken
 NGROK_DOMAIN=your-subdomain.ngrok-free.app
 OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+GEMINI_API_KEY=
 SEARXNG_SECRET=長いランダム文字列
 WEBUI_SECRET_KEY=長いランダム文字列
 POSTGRES_DB=open_webui
@@ -219,9 +221,9 @@ sudo docker volume inspect open-webui-ollama_backup-data
 
 ## LiteLLM
 
-LiteLLM は標準の OpenAI 互換ゲートウェイです。Open WebUI は `http://litellm:4000/v1` に接続し、LiteLLM が `config/litellm/config.yaml` に従って Ollama、OpenAI、Anthropic へ振り分けます。
+LiteLLM は標準の OpenAI 互換ゲートウェイです。Open WebUI は `http://litellm:4000/v1` に接続し、LiteLLM が `config/litellm/config.yaml` に従って Ollama、OpenAI、Anthropic、Gemini へ振り分けます。
 
-現在の `config/litellm/config.yaml` には、ローカル Ollama の `qwen3:14b`、OpenAI、Anthropic の例を登録しています。実際に使用するモデルが異なる場合は、設定ファイルのモデル名を変更してください。
+現在の `config/litellm/config.yaml` には、ローカル Ollama の `qwen3:14b`、OpenAI、Anthropic、Gemini の例を登録しています。使用するプロバイダーのAPIキーを`.env`に設定し、実際のモデルが異なる場合は設定ファイルのモデル名を変更してください。
 
 ## 監視（Uptime Kuma）
 

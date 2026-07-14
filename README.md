@@ -90,9 +90,9 @@ docker compose exec postgres psql \
 
 ## LiteLLM
 
-LiteLLM is the standard OpenAI-compatible gateway. Open WebUI connects to `http://litellm:4000/v1`, and LiteLLM routes requests to Ollama, OpenAI, or Anthropic according to `config/litellm/config.yaml`.
+LiteLLM is the standard OpenAI-compatible gateway. Open WebUI connects to `http://litellm:4000/v1`, and LiteLLM routes requests to Ollama, OpenAI, Anthropic, or Gemini according to `config/litellm/config.yaml`.
 
-The example configuration exposes a local Ollama model and OpenAI and Anthropic models. Change the model IDs to match the providers and models available in your environment.
+The example configuration exposes a local Ollama model plus OpenAI, Anthropic, and Gemini models. Set the corresponding provider API keys in `.env`; unused providers can remain empty. Change the model IDs to match the providers and models available in your environment.
 
 ## Backups
 
